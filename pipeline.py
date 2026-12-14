@@ -29,15 +29,37 @@ def parse(batch):
                        int(r["avail_sec"]), int(r["rrc_conn"] or 0)))
     return for_db
 
+UPSERT = """INSERT INTO readings VALUES (?,?,?,?,?,?,?)
+             ON CONFLICT(cell,ts) DO UPDATE SET seq=excluded.seq,
+             total=excluded.total, prb=excluded.prb, avail=excluded.avail,
+             users=excluded.users WHERE excluded.seq > readings.seq"""
+
+def apply_late(db, rows):
+    inserted = updated = ignored = 0
+    with db:
+        for row in rows:
+            values = parse([row])[0]
+            old = db.execute("SELECT seq FROM readings WHERE cell=? AND ts=?",
+                             values[:2]).fetchone()
+            if old is None:
+                inserted += 1
+            elif values[2] > old[0]:
+                updated += 1
+            else:
+                ignored += 1
+                continue
+            db.execute(UPSERT, values)
+        # Persist the threshold so main.py reads the same rule after a restart.
+        db.execute("CREATE TABLE IF NOT EXISTS change_rules (id INTEGER PRIMARY KEY, min_down INTEGER)")
+        db.execute("INSERT OR REPLACE INTO change_rules VALUES (1,3)")
+    return inserted, updated, ignored
+
 def ingest(db, workers):
+    db.execute("DROP TABLE IF EXISTS change_rules")
     db.execute("DROP TABLE IF EXISTS readings")
     db.execute("""CREATE TABLE readings(
         cell TEXT, ts TEXT, seq INTEGER, total INTEGER, prb REAL,
         avail INTEGER, users INTEGER, PRIMARY KEY(cell,ts)) WITHOUT ROWID""")
-    sql = """INSERT INTO readings VALUES (?,?,?,?,?,?,?)
-             ON CONFLICT(cell,ts) DO UPDATE SET seq=excluded.seq,
-             total=excluded.total, prb=excluded.prb, avail=excluded.avail,
-             users=excluded.users WHERE excluded.seq > readings.seq"""
     rows = read_csv("kpi_5min.csv")
     count = 0
     pending = deque()
@@ -50,9 +72,9 @@ def ingest(db, workers):
             count += len(batch)
             pending.append(pool.submit(parse, batch))
             if len(pending) >= 2 * workers:
-                db.executemany(sql, pending.popleft().result())
+                db.executemany(UPSERT, pending.popleft().result())
         while pending:
-            db.executemany(sql, pending.popleft().result())
+            db.executemany(UPSERT, pending.popleft().result())
     db.commit()
     return count
 
@@ -81,6 +103,10 @@ def incidents(runs, approved):
         yield site, start, end, sorted(cells), planned
 
 def analyze(db):
+    minimum = MIN_DOWN
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='change_rules'").fetchone():
+        minimum = db.execute("SELECT min_down FROM change_rules WHERE id=1").fetchone()[0]
+    changed = minimum == 3
     meta = {r["cell_id"]:r for r in read_csv("cells.csv")}
     stats = defaultdict(lambda: [0, 0.0, 0.0, 0])
     traffic = 0
@@ -106,7 +132,7 @@ def analyze(db):
                 s[2] = max(s[2], prb)
                 s[3] += int(prb > 1)
             if down is not None and (avail != 0 or not contiguous):
-                if last + STEP - down >= MIN_DOWN * STEP:
+                if last + STEP - down >= minimum * STEP:
                     runs.append((info["site_id"], down, last + STEP, cell))
                 down = None
             if avail == 0 and down is None:
@@ -124,13 +150,15 @@ def analyze(db):
             else:
                 streak = evidence = 0
             last, previous = t, total
-        if down is not None and last + STEP - down >= MIN_DOWN * STEP:
+        if down is not None and last + STEP - down >= minimum * STEP:
             runs.append((info["site_id"], down, last+STEP, cell))
         if best >= 6:
             suspects.append(candidate)
     events = list(incidents(runs, windows()))
-    print(f"A2 total GB: {traffic/1e9:.2f}")
-    print("A3 unplanned incidents:", sum(not e[-1] for e in events))
+    print(("A6" if changed else "A2") + f" total GB: {traffic/1e9:.2f}")
+    print(("A7" if changed else "A3") + " unplanned incidents:", sum(not e[-1] for e in events))
+    if changed:
+        return events, suspects
     for vendor, (n, total, peak, above) in sorted(stats.items()):
         print(f"{vendor}: raw mean {total/n:.5f}, max {peak}, above 1: {above}/{n}")
     count = sum(s[0] for s in stats.values())
@@ -154,4 +182,14 @@ def main(workers):
         analyze(db)
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv)>1 else 4)
+    if sys.argv[1:] == ["--late"]:
+        path = DATA / "network.db"
+        if not path.exists():
+            raise SystemExit("Run python pipeline.py 4 once before applying late rows.")
+        with sqlite3.connect(path) as db:
+            changes = apply_late(db, read_csv("kpi_late.csv"))
+            print("Inserted %d | replaced %d | ignored %d" % changes)
+            print("Updated readings:", db.execute("SELECT COUNT(*) FROM readings").fetchone()[0])
+            analyze(db)
+    else:
+        main(int(sys.argv[1]) if len(sys.argv)>1 else 4)

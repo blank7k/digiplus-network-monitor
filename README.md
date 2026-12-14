@@ -1,8 +1,8 @@
-RECEIPT_PENDING
+DGP1.eyJ2IjoxLCJyIjoiMjMzMDYxIiwibiI6IlJvaGl0IFByYXNhZCIsInMiOjE3OTcyMjc0MzY4OTcsImEiOnsiYTEiOiIyNzMzNzkiLCJhMiI6IjY4MDAyLjA5IiwiYTMiOiIyNCIsImE0IjoiNDIuMDUiLCJhNSI6Ik1IMTEzMS0yLE1IMTEzMS0zLE1IMTgzMS0yLE1IMjk1NC0xLE1INTg2Mi0xLE1INjQ1MC0yIiwiYTYiOiI2ODAxMC4xOCIsImE3IjoiMjIifSwidCI6eyJhMSI6WzE0NzE3MTAsMTQ3NTQ2N10sImEyIjpbMTQ4MTA1MiwxNDg2NTA0XSwiYTMiOlsxNDk0ODgxLDE0OTYwNTBdLCJhNCI6WzE1MDUyMjksMTUwNjk0NV0sImE1IjpbMjEwMDQ3OSwyMTAwNDc5XSwiYTYiOls0NzMwNzYyLDQ3MzA3NjJdLCJhNyI6WzQ3MzE5NDgsNDczMTk0OF19LCJjciI6NDU0MzYwMywiZyI6NDczNTA1MH0.qiu0sh
 
 # Night shift handover
 
-The network carried **68,002.09 GB** over 7–8 December 2026 UTC. Across 480 cells, the pipeline found **24 unplanned site incidents**, **6 planned incidents** and **6 suspected sleeping cells**. The dashboard shows when each event occurred and the traffic evidence behind each suspect.
+Before the change request, the network carried **68,002.09 GB** over 7–8 December 2026 UTC. Across 480 cells, the pipeline found **24 unplanned site incidents**, **6 planned incidents** and **6 suspected sleeping cells**. The dashboard shows when each event occurred and the traffic evidence behind each suspect.
 
 ## Run locally
 
@@ -26,6 +26,25 @@ The first command rebuilds `data/network.db` and prints the results. The second 
 - Search for `MH1131` to compare the site's three cells. Hover over the timeline to see the UTC timestamp and state of a five-minute slot.
 - Filter site incidents by **Unplanned** to review the 24 events requiring investigation.
 - Open [the JSON report](http://127.0.0.1:8000/api/report) to inspect the timelines, incidents and suspects. Its top-level `handover_ref` is `NOC-3880`.
+
+## Change request
+
+After running the baseline once, stop the dashboard and put `kpi_late.csv` in `data/`. Run these commands from the project root.
+
+```powershell
+python pipeline.py --late
+python main.py
+```
+
+The update reads only the late CSV and uses the existing SQLite database. It inserts missing keys and replaces a reading only when the incoming sequence is higher. Of 91 rows, 66 filled gaps and 25 replaced readings. Repeating the update skipped all 91. The database now holds 273,445 readings.
+
+The same transaction saves a three-slot minimum for outages. The pipeline rescans the sorted SQLite records to recalculate counter differences and site incidents. The dashboard picks up the rule at startup. Running `python pipeline.py 4` rebuilds the baseline and resets the minimum to two slots.
+
+| Revised metric | Result |
+|---|---:|
+| A6 · Total traffic | 68,010.18 GB |
+| A7 · Unplanned incidents | 22 |
+| Planned incidents | 6 |
 
 ## Baseline results
 
@@ -66,7 +85,7 @@ The dictionary assigns the 0–1 ratio to BRAVO. Among BRAVO's 81,644 non-empty 
 
 The pipeline skips 1,430 empty values and averages all 271,949 converted observations. Each observation has equal weight.
 
-## How the pipeline works
+## How the baseline pipeline works
 
 ```mermaid
 flowchart TD
@@ -112,3 +131,4 @@ Each figure comes from one run over the same 278,842 input rows. The timer inclu
 - The timeline covers the supplied 48 hours. Missing slots and retired cells have separate states.
 - The sleeping-cell rule uses one previous day as a baseline. An unusual change in demand could also explain a suspect, so the evidence needs operator review.
 - I kept the interface local and omitted automatic refresh and historical trend storage.
+
