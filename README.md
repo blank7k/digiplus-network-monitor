@@ -1,5 +1,7 @@
 DGP1.eyJ2IjoxLCJyIjoiMjMzMDYxIiwibiI6IlJvaGl0IFByYXNhZCIsInMiOjE3OTcyMjc0MzY4OTcsImEiOnsiYTEiOiIyNzMzNzkiLCJhMiI6IjY4MDAyLjA5IiwiYTMiOiIyNCIsImE0IjoiNDIuMDUiLCJhNSI6Ik1IMTEzMS0yLE1IMTEzMS0zLE1IMTgzMS0yLE1IMjk1NC0xLE1INTg2Mi0xLE1INjQ1MC0yIiwiYTYiOiI2ODAxMC4xOCIsImE3IjoiMjIifSwidCI6eyJhMSI6WzE0NzE3MTAsMTQ3NTQ2N10sImEyIjpbMTQ4MTA1MiwxNDg2NTA0XSwiYTMiOlsxNDk0ODgxLDE0OTYwNTBdLCJhNCI6WzE1MDUyMjksMTUwNjk0NV0sImE1IjpbMjEwMDQ3OSwyMTAwNDc5XSwiYTYiOls0NzMwNzYyLDQ3MzA3NjJdLCJhNyI6WzQ3MzE5NDgsNDczMTk0OF19LCJjciI6NDU0MzYwMywiZyI6NDczNTA1MH0.qiu0sh
 
+video link - https://drive.google.com/file/d/1BmIH3xx_bae9YOgjclbxs7OYtNX6hn-x/view?usp=sharing
+
 # Night shift handover
 
 Before the change request, the network carried **68,002.09 GB** over 7–8 December 2026 UTC. Across 480 cells, the pipeline found **24 unplanned site incidents**, **6 planned incidents** and **6 suspected sleeping cells**. The dashboard shows when each event occurred and the traffic evidence behind each suspect.
